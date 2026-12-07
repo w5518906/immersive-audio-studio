@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沉浸式音频工作室 2.0</title>
+<style>
+:root{--bg:#0d0f18;--panel:#171a27;--line:#2a2e44;--text:#eceffa;--muted:#8d95b0;--blue:#4a86f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}
+button{border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app{max-width:1100px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;gap:14px}
+.brand{font-weight:800;font-size:17px;white-space:nowrap}
+.fname{flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{background:#2a2e44;padding:8px 14px;border-radius:8px;display:inline-block}
+.btn.primary{background:var(--blue);font-weight:700}
+.btn:disabled{opacity:.4;cursor:default}
+input[type=file]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{margin:0 0 12px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.prog{height:30px;background:var(--panel);border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.prog[hidden]{display:none}
+#bar{position:absolute;inset:0 auto 0 0;width:0;background:#24427d}
+#pt{position:relative;display:block;padding:5px 12px;font-size:12px}
+main{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+.empty{color:var(--muted);padding:26px 0;text-align:center}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.nm{width:92px;display:flex;align-items:center;gap:7px;flex:none}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.wf{flex:1;height:38px;position:relative;background:#10131f;border-radius:6px;cursor:pointer;min-width:0}
+.wf canvas{width:100%;height:100%;display:block}
+.ph{position:absolute;top:0;bottom:0;width:1px;background:#fff;left:0;pointer-events:none}
+.sm{width:28px;height:28px;border-radius:6px;background:#2a2e44;color:var(--muted);font-weight:700;font-size:12px}
+.sm.on.m{background:#b3413f;color:#fff}.sm.on.s{background:#d6a529;color:#111}
+.vol{width:72px;accent-color:var(--blue)}
+.seg{display:flex;background:#0f1220;border-radius:8px;padding:2px}
+.seg button{background:transparent;color:var(--muted);padding:5px 9px;border-radius:6px;font-size:12px}
+.seg button.on{background:var(--blue);color:#fff}
+svg{width:100%;height:auto;display:block;touch-action:none}
+.tiny{font-size:12px;color:var(--muted);margin:8px 0 0}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#seek{flex:1;min-width:140px;accent-color:var(--blue)}
+.time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:96px;text-align:right}
+@media(max-width:800px){main{grid-template-columns:1fr}.row{flex-wrap:wrap}.wf{order:5;flex-basis:100%}.nm{width:auto;flex:1}}
+</style>
+</head>
+<body>
+<div class="app">
+ <header>
+  <div class="brand">◉ 沉浸式音频工作室 <span class="tiny">2.0</span></div>
+  <div class="fname" id="fname">未加载音频</div>
+  <label class="btn primary" for="file" tabindex="0">导入音频</label>
+  <input id="file" type="file" accept="audio/*">
+ </header>
+
+ <div class="prog" id="prog" hidden><div id="bar"></div><span id="pt"></span></div>
+
+ <main>
+  <section class="card">
+   <h3>独立音轨</h3>
+   <div id="stems"><div class="empty">导入一首歌，自动分离人声、鼓、贝斯和吉他/其他</div></div>
+  </section>
+  <section class="card">
+   <h3>空间声场
+    <div class="seg" id="modes">
+     <button data-m="stereo">立体声</button>
+     <button data-m="binaural" class="on">双耳空间</button>
+     <button data-m="surround">360° 环绕</button>
+    </div>
+   </h3>
+   <svg id="scene" viewBox="0 0 300 300">
+    <circle cx="150" cy="150" r="145" fill="#10131f" stroke="#2a2e44"/>
+    <circle cx="150" cy="150" r="97" fill="none" stroke="#252a40" stroke-dasharray="3 5"/>
+    <circle cx="150" cy="150" r="48" fill="none" stroke="#252a40" stroke-dasharray="3 5"/>
+    <text x="150" y="18" fill="#8d95b0" font-size="11" text-anchor="middle">前</text>
+    <text x="150" y="294" fill="#8d95b0" font-size="11" text-anchor="middle">后</text>
+    <circle cx="150" cy="150" r="7" fill="#62c7eb"/>
+    <g id="dots"></g>
+   </svg>
+   <p class="tiny">拖动圆点，把每条音轨放到你想要的位置。请佩戴耳机。</p>
+  </section>
+ </main>
+
+ <section class="card bar">
+  <button id="play" class="btn primary" disabled>▶ 播放</button>
+  <button id="stop" class="btn" disabled>■ 停止</button>
+  <input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度">
+  <span class="time" id="time">00:00 / 00:00</span>
+  <button id="exp" class="btn" disabled>导出混音 WAV</button>
+ </section>
+
+ <p class="tiny">分离算法：浏览器内的 STFT 频谱掩码（声像中置提取 + 谐波/打击乐分离 + 频段划分），不使用神经网络，因此人声与吉他会有一定串音；四条音轨相加等于原曲。最长处理 4 分钟。如需更高质量，可在页面中定义 <code>window.externalSeparator(audioBuffer, onProgress)</code> 接入 Demucs 等模型，返回 <code>{vocals,drums,bass,other}</code>，每项为 <code>[左声道Float32Array, 右声道Float32Array]</code>。</p>
+</div>
+<audio id="dummy" hidden></audio>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const N=2048,HOP=1024,B=N/2+1,MAXSEC=240;
+const DEFS=[
+ {id:'vocals',name:'人声',color:'#e26de6',front:[0,-1.5],round:[0,-3]},
+ {id:'drums',name:'鼓',color:'#f5a742',front:[0,-3.6],round:[0,3.2]},
+ {id:'bass',name:'贝斯',color:'#4cbfe0',front:[1.8,-2.2],round:[3.2,.5]},
+ {id:'other',name:'吉他 / 其他',color:'#55ce94',front:[-2.8,-.8],round:[-3.2,.5]}
+];
+let ctx,master,st=[],mode='binaural',playing=false,offset=0,startAt=0,dur=0,sr=44100,srcs=[],raf=0,ang=0,fileName='';
+
+/* ---------- FFT ---------- */
+const win=new Float64Array(N),cs=new Float64Array(N/2),sn=new Float64Array(N/2),rev=new Uint16Array(N);
+for(let i=0;i<N;i++){win[i]=Math.sin(Math.PI*i/N);let r=0;for(let b=0;b<11;b++)if(i&(1<<b))r|=1<<(10-b);rev[i]=r}
+for(let i=0;i<N/2;i++){cs[i]=Math.cos(2*Math.PI*i/N);sn[i]=Math.sin(2*Math.PI*i/N)}
+function fft(re,im,inv){
+ for(let i=0;i<N;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=N;len<<=1){
+  const h=len>>1,step=N/len;
+  for(let i=0;i<N;i+=len)for(let k=0;k<h;k++){
+   const wr=cs[k*step],wi=inv?sn[k*step]:-sn[k*step],a=i+k,b=a+h;
+   const tr=re[b]*wr-im[b]*wi,ti=re[b]*wi+im[b]*wr;
+   re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti}
+ }
+ if(inv)for(let i=0;i<N;i++){re[i]/=N;im[i]/=N}
+}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function progress(p,t){$('prog').hidden=false;$('bar').style.width=(p*100)+'%';$('pt').textContent=t+' '+Math.round(p*100)+'%'}
+
+/* ---------- 音轨分离 ---------- */
+async function separate(buf){
+ if(window.externalSeparator)return await window.externalSeparator(buf,progress);
+ const len=Math.min(buf.length,Math.floor(MAXSEC*buf.sampleRate));
+ const L=buf.getChannelData(0).subarray(0,len);
+ const R=(buf.numberOfChannels>1?buf.getChannelData(1):buf.getChannelData(0)).subarray(0,len);
+ const F=Math.ceil(len/HOP)+1,re=new Float64Array(N),im=new Float64Array(N);
+ const frame=f=>{const o=f*HOP-HOP;for(let i=0;i<N;i++){const t=o+i;if(t>=0&&t<len){re[i]=L[t]*win[i];im[i]=R[t]*win[i]}else{re[i]=0;im[i]=0}}fft(re,im,false)};
+ // 第 1 遍：中置声道幅度谱
+ const mag=new Float32Array(F*B);
+ for(let f=0;f<F;f++){
+  frame(f);
+  for(let k=0;k<B;k++){const n=(N-k)&(N-1);
+   const a=(re[k]+re[n]+im[k]+im[n])/2,b=(im[k]-im[n]+re[n]-re[k])/2;
+   mag[f*B+k]=Math.hypot(a,b)/2}
+  if(f%64===0){progress(.3*f/F,'分析频谱');await tick()}
+ }
+ // 谐波（沿时间平滑）与打击乐（沿频率平滑）→ 打击乐掩码
+ progress(.3,'谐波/打击乐分离');await tick();
+ const Hm=new Float32Array(F*B),RT=4,pre=new Float64Array(F+1);
+ for(let k=0;k<B;k++){
+  for(let f=0;f<F;f++)pre[f+1]=pre[f]+mag[f*B+k];
+  for(let f=0;f<F;f++){const a=Math.max(0,f-RT),b=Math.min(F,f+RT+1);Hm[f*B+k]=(pre[b]-pre[a])/(b-a)}
+ }
+ const pm=new Uint8Array(F*B),RF=8,pf=new Float64Array(B+1);
+ for(let f=0;f<F;f++){
+  for(let k=0;k<B;k++)pf[k+1]=pf[k]+mag[f*B+k];
+  for(let k=0;k<B;k++){const a=Math.max(0,k-RF),b=Math.min(B,k+RF+1),P=(pf[b]-pf[a])/(b-a),H=Hm[f*B+k];
+   pm[f*B+k]=Math.round(255*P*P/(P*P+H*H+1e-12))}
+  if(f%256===0)await tick();
+ }
+ mag.fill(0);
+ // 第 2 遍：生成各音轨并重叠相加
+ const out=DEFS.map(()=>[new Float32Array(len),new Float32Array(len)]);
+ const zr=new Float64Array(N),zi=new Float64Array(N),g=DEFS.map(()=>new Float32Array(B)),fs=buf.sampleRate/N;
+ for(let f=0;f<F;f++){
+  frame(f);zr.set(re);zi.set(im);
+  for(let k=0;k<B;k++){
+   const n=(N-k)&(N-1);
+   const lr=(re[k]+re[n])/2,li=(im[k]-im[n])/2,rr=(im[k]+im[n])/2,ri=(re[n]-re[k])/2;
+   const c=Math.max(0,1-Math.hypot(lr-rr,li-ri)/(Math.hypot(lr,li)+Math.hypot(rr,ri)+1e-9)),C=c*c;
+   const fq=k*fs,p=pm[f*B+k]/255,h=1-p;
+   const bl=fq<150?1:fq>260?0:1-(fq-150)/110;
+   const lo=clamp((fq-160)/140,0,1),hi=fq<7000?1:clamp((11000-fq)/4000,0,1);
+   const gV=h*(1-bl)*lo*hi*C,gD=p,gB=h*bl;
+   g[0][k]=gV;g[1][k]=gD;g[2][k]=gB;g[3][k]=Math.max(0,1-gV-gD-gB);
+  }
+  const o=f*HOP-HOP;
+  for(let s=0;s<4;s++){
+   for(let k=0;k<N;k++){const kk=k<B?k:N-k;re[k]=zr[k]*g[s][kk];im[k]=zi[k]*g[s][kk]}
+   fft(re,im,true);
+   const oL=out[s][0],oR=out[s][1];
+   for(let i=0;i<N;i++){const t=o+i;if(t>=0&&t<len){oL[t]+=re[i]*win[i];oR[t]+=im[i]*win[i]}}
+  }
+  if(f%32===0){progress(.35+.65*f/F,'分离音轨');await tick()}
+ }
+ const res={};DEFS.forEach((d,i)=>res[d.id]=out[i]);return res;
+}
+
+/* ---------- 音频图 ---------- */
+function mkPanner(c,x,z){
+ const p=c.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';
+ p.refDistance=1;p.maxDistance=20;p.rolloffFactor=.35;
+ p.positionX.value=x;p.positionY.value=0;p.positionZ.value=z;return p;
+}
+const eff=s=>(s.mute||(st.some(t=>t.solo)&&!s.solo))?0:s.vol;
+function build(res,len){
+ if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.connect(ctx.destination)}
+ st=DEFS.map(d=>{
+  const ch=res[d.id],b=ctx.createBuffer(2,ch[0].length,sr);
+  b.copyToChannel(ch[0],0);b.copyToChannel(ch[1],1);
+  const s={...d,buf:b,ch,vol:1,mute:false,solo:false,x:d.front[0],z:d.front[1]};
+  s.gain=ctx.createGain();s.pan=mkPanner(ctx,s.x,s.z);s.pan.connect(master);
+  s.peaks=peaks(ch[0],ch[1]);return s});
+ st.forEach(route);dur=st[0].buf.duration;
+}
+function route(s){s.gain.disconnect();s.gain.connect(mode==='stereo'?master:s.pan);s.gain.gain.value=eff(s)}
+function peaks(l,r,n=700){const o=new Float32Array(n),w=Math.floor(l.length/n)||1;
+ for(let i=0;i<n;i++){let m=0;for(let j=i*w;j<Math.min(l.length,(i+1)*w);j+=8)m=Math.max(m,Math.abs(l[j]),Math.abs(r[j]));o[i]=m}
+ const mx=Math.max(...o)||1;return o.map(v=>v/mx)}
+
+/* ---------- 界面 ---------- */
+function renderStems(){
+ $('stems').innerHTML='';
+ st.forEach((s,i)=>{
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML='<div class="nm"><i class="dot" style="background:'+s.color+'"></i>'+s.name+'</div>'+
+   '<div class="wf"><canvas></canvas><div class="ph"></div></div>'+
+   '<button class="sm m" title="静音">M</button><button class="sm s" title="独奏">S</button>'+
+   '<input class="vol" type="range" min="0" max="1.5" step=".01" value="1" aria-label="'+s.name+'音量">'+
+   '<button class="sm" title="导出此音轨 WAV">⇩</button>';
+  $('stems').appendChild(r);
+  s.ph=r.querySelector('.ph');s.cv=r.querySelector('canvas');
+  const [bm,bs,bd]=r.querySelectorAll('button');
+  bm.onclick=()=>{s.mute=!s.mute;bm.classList.toggle('on',s.mute);applyGain()};
+  bs.onclick=()=>{s.solo=!s.solo;bs.classList.toggle('on',s.solo);applyGain()};
+  r.querySelector('.vol').oninput=e=>{s.vol=+e.target.value;applyGain()};
+  bd.onclick=()=>save(wav(s.ch,sr),fileBase()+'-'+s.id+'.wav');
+  r.querySelector('.wf').onclick=e=>{const b=e.currentTarget.getBoundingClientRect();seek((e.clientX-b.left)/b.width*dur)};
+  drawWave(s);
+ });
+}
+function drawWave(s){
+ const c=s.cv,d=devicePixelRatio||1,w=c.clientWidth*d,h=c.clientHeight*d;c.width=w;c.height=h;
+ const x=c.getContext('2d');x.fillStyle=s.color;
+ for(let i=0;i<w;i+=2*d){const v=s.peaks[Math.floor(i/w*s.peaks.length)]*h*.9;x.fillRect(i,(h-v)/2,Math.max(1,d),Math.max(1,v))}
+}
+function applyGain(){st.forEach(s=>s.gain.gain.setTargetAtTime(eff(s),ctx.currentTime,.03))}
+const rot=(x,z,a)=>[x*Math.cos(a)+z*Math.sin(a),-x*Math.sin(a)+z*Math.cos(a)];
+const posOf=s=>(mode==='surround'&&s.id!=='vocals')?rot(s.x,s.z,ang):[s.x,s.z];
+function renderScene(){
+ const g=$('dots');
+ if(g.children.length!==st.length){
+  g.innerHTML='';
+  st.forEach(s=>{
+   const e=document.createElementNS('http://www.w3.org/2000/svg','g');
+   e.innerHTML='<circle r="11" fill="'+s.color+'" stroke="#fff" stroke-opacity=".6" style="cursor:grab"/><text y="-17" fill="#dfe3f2" font-size="11" text-anchor="middle">'+s.name+'</text>';
+   g.appendChild(e);
+   e.addEventListener('pointerdown',ev=>{
+    e.setPointerCapture(ev.pointerId);
+    const mv=m=>{const sv=$('scene'),pt=sv.createSVGPoint();pt.x=m.clientX;pt.y=m.clientY;
+     const q=pt.matrixTransform(sv.getScreenCTM().inverse());
+     let x=(q.x-150)/33,z=(q.y-150)/33;const r=Math.hypot(x,z);if(r>4.3){x*=4.3/r;z*=4.3/r}
+     if(mode==='surround'&&s.id!=='vocals')[x,z]=rot(x,z,-ang);
+     s.x=x;s.z=z;place()};
+    const up=()=>{e.removeEventListener('pointermove',mv);e.removeEventListener('pointerup',up)};
+    e.addEventListener('pointermove',mv);e.addEventListener('pointerup',up);
+   });
+  });
+ }
+ place();
+}
+function place(){
+ st.forEach((s,i)=>{const [x,z]=posOf(s);
+  $('dots').children[i].setAttribute('transform','translate('+(150+x*33)+','+(150+z*33)+')');
+  s.pan.positionX.value=x;s.pan.positionZ.value=z});
+}
+$('modes').onclick=e=>{
+ const m=e.target.dataset.m;if(!m)return;mode=m;
+ [...$('modes').children].forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+ st.forEach(s=>{const p=m==='surround'?s.round:s.front;if(m!=='stereo'){s.x=p[0];s.z=p[1]}route(s)});
+ if(st.length)place();
+};
+
+/* ---------- 播放 ---------- */
+const pos=()=>playing?Math.min(dur,offset+ctx.currentTime-startAt):offset;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+function startSrc(){
+ srcs=st.map(s=>{const n=ctx.createBufferSource();n.buffer=s.buf;n.connect(s.gain);n.start(0,offset);return n});
+ startAt=ctx.currentTime;playing=true;$('play').textContent='Ⅱ 暂停';loop();
+}
+function stopSrc(){srcs.forEach(n=>{try{n.stop()}catch(e){}});srcs=[];cancelAnimationFrame(raf)}
+async function toggle(){
+ if(!st.length)return;await ctx.resume();
+ if(playing){offset=pos();playing=false;stopSrc();$('play').textContent='▶ 播放'}
+ else{if(offset>=dur)offset=0;startSrc()}
+}
+function seek(t){offset=clamp(t,0,dur);if(playing){stopSrc();startSrc()}ui()}
+function ui(){
+ const t=pos(),p=dur?t/dur:0;
+ $('time').textContent=fmt(t)+' / '+fmt(dur);$('seek').value=p*1000;
+ st.forEach(s=>s.ph.style.left=(p*100)+'%');
+}
+function loop(){
+ ang=ctx.currentTime*.35;if(mode==='surround')place();ui();
+ if(pos()>=dur){offset=0;playing=false;stopSrc();$('play').textContent='▶ 播放';ui();return}
+ raf=requestAnimationFrame(loop);
+}
+$('play').onclick=toggle;
+$('stop').onclick=()=>{playing=false;stopSrc();offset=0;$('play').textContent='▶ 播放';ui()};
+$('seek').oninput=e=>seek(e.target.value/1000*dur);
+
+/* ---------- 导入 ---------- */
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(playing){playing=false;stopSrc()}
+  ['play','stop','seek','exp'].forEach(i=>$(i).disabled=true);
+  $('play').textContent='▶ 播放';offset=0;fileName=f.name;$('fname').textContent=f.name;
+  if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.connect(ctx.destination)}
+  progress(0,'解码音频');
+  const buf=await ctx.decodeAudioData(await f.arrayBuffer());sr=buf.sampleRate;
+  const res=await separate(buf);
+  st.forEach(s=>{s.gain.disconnect();s.pan.disconnect()});
+  $('dots').innerHTML='';build(res);renderStems();renderScene();ui();
+  ['play','stop','seek','exp'].forEach(i=>$(i).disabled=false);
+  progress(1,'分离完成');setTimeout(()=>$('prog').hidden=true,1500);
+ }catch(err){progress(0,'处理失败：'+err.message+'。请换一个音频文件重试。')}
+};
+
+/* ---------- 导出 ---------- */
+const fileBase=()=>fileName.replace(/\.[^.]+$/,'')||'audio';
+function wav(ch,rate){
+ const n=ch[0].length,v=new DataView(new ArrayBuffer(44+n*4)),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*4,true);
+ for(let i=0,o=44;i<n;i++)for(let c=0;c<2;c++,o+=2)v.setInt16(o,clamp(ch[c][i],-1,1)*32767,true);
+ return new Blob([v],{type:'audio/wav'});
+}
+function save(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+$('exp').onclick=async()=>{
+ $('exp').disabled=true;progress(.5,'渲染混音');
+ const n=st[0].buf.length,oc=new OfflineAudioContext(2,n,sr),m=oc.createGain();m.connect(oc.destination);
+ st.forEach(s=>{const src=oc.createBufferSource();src.buffer=s.buf;const g=oc.createGain();g.gain.value=eff(s);src.connect(g);
+  if(mode==='stereo')g.connect(m);else{const p=mkPanner(oc,...posOf(s));g.connect(p);p.connect(m)}src.start()});
+ const r=await oc.startRendering();
+ save(wav([r.getChannelData(0),r.getChannelData(1)],sr),fileBase()+'-immersive.wav');
+ progress(1,'导出完成');setTimeout(()=>$('prog').hidden=true,1500);$('exp').disabled=false;
+};
+addEventListener('resize',()=>st.forEach(drawWave));
+})();
+</script>
+</body>
+</html>
